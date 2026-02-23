@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Realistic Spin Wheel</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap');
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            background: radial-gradient(circle at center, #1e293b 0%, #0f172a 100%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            font-family: 'Inter', sans-serif;
+            color: #f8fafc;
+            overflow: hidden;
+        }
+
+        .header {
+            margin-bottom: 30px;
+            text-align: center;
+            z-index: 10;
+        }
+
+        .header h1 {
+            font-size: 2.5rem;
+            font-weight: 800;
+            background: linear-gradient(to right, #38bdf8, #818cf8, #c084fc);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            text-shadow: 0 10px 30px rgba(56, 189, 248, 0.2);
+        }
+
+        .wheel-container {
+            position: relative;
+            width: 90vw;
+            max-width: 500px;
+            aspect-ratio: 1 / 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* The pointer / flapper */
+        .pointer {
+            position: absolute;
+            top: -15px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 40px;
+            height: 50px;
+            background: #ef4444;
+            clip-path: polygon(50% 100%, 0 0, 100% 0);
+            z-index: 20;
+            filter: drop-shadow(0 4px 6px rgba(0,0,0,0.5));
+            transform-origin: top center;
+            transition: transform 0.05s ease-out;
+        }
+
+        /* Flapper animation class */
+        .pointer.tick {
+            transform: translateX(-50%) rotate(15deg);
+        }
+
+        canvas {
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            box-shadow: 0 0 0 8px #334155, 0 10px 40px rgba(0, 0, 0, 0.6);
+            transform: rotate(-90deg); /* Adjust so drawing starts from top */
+        }
+
+        .center-hub {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 80px;
+            height: 80px;
+            border-radius: 50%;
+            background: #1e293b;
+            border: 4px solid #f8fafc;
+            box-shadow: inset 0 0 15px rgba(0,0,0,0.8), 0 0 15px rgba(0,0,0,0.5);
+            z-index: 15;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        #spinBtn {
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            border: none;
+            background: transparent;
+            color: #f8fafc;
+            font-size: 1rem;
+            font-weight: 800;
+            cursor: pointer;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            transition: all 0.2s;
+        }
+
+        #spinBtn:hover {
+            color: #38bdf8;
+            transform: scale(1.05);
+        }
+
+        #spinBtn:active {
+            transform: scale(0.95);
+        }
+
+        #spinBtn:disabled {
+            cursor: not-allowed;
+            opacity: 0.5;
+            color: #94a3b8;
+        }
+
+        .result-container {
+            margin-top: 40px;
+            height: 60px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        #result {
+            font-size: 1.5rem;
+            font-weight: 600;
+            padding: 10px 25px;
+            border-radius: 50px;
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            opacity: 0;
+            transform: translateY(20px);
+            transition: all 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        #result.show {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        /* Responsive adjustments */
+        @media (max-width: 600px) {
+            .header h1 { font-size: 2rem; }
+            .center-hub { width: 60px; height: 60px; }
+            #spinBtn { font-size: 0.8rem; }
+            #result { font-size: 1.2rem; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <h1>Topic Spinner</h1>
+    </div>
+
+    <div class="wheel-container">
+        <div class="pointer" id="pointer"></div>
+        <!-- High resolution canvas for sharp text -->
+        <canvas id="wheelCanvas" width="800" height="800"></canvas>
+        <div class="center-hub">
+            <button id="spinBtn">Spin</button>
+        </div>
+    </div>
+
+    <div class="result-container">
+        <div id="result"></div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('wheelCanvas');
+        const ctx = canvas.getContext('2d');
+        const spinBtn = document.getElementById('spinBtn');
+        const resultDisplay = document.getElementById('result');
+        const pointer = document.getElementById('pointer');
+
+        // Requested Categories with vivid, distinct colors
+        const categories = [
+            { label: "Science & Tech", color: "#3b82f6" }, // Blue
+            { label: "Books & Lit", color: "#8b5cf6" },    // Violet
+            { label: "Anime", color: "#ec4899" },          // Pink
+            { label: "Entertainment", color: "#f43f5e" },  // Rose
+            { label: "Sports", color: "#f59e0b" },         // Amber
+            { label: "Music", color: "#10b981" },          // Emerald
+            { label: "Memes", color: "#06b6d4" },          // Cyan
+            { label: "Fashion & Style", color: "#6366f1" },// Indigo
+            { label: "Trends", color: "#a855f7" }          // Purple
+        ];
+
+        const numSegments = categories.length;
+        const arcSize = (2 * Math.PI) / numSegments;
+        const radius = canvas.width / 2;
+        
+        let currentRotation = 0;
+        let isSpinning = false;
+        let lastTickSegment = -1;
+
+        // Web Audio API Context for realistic ticking sound
+        let audioCtx;
+
+        function initAudio() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        }
+
+        function playTickSound() {
+            if (!audioCtx) return;
+            const osc = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+            
+            osc.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+            
+            // Short, sharp percussive click
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(600, audioCtx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.05);
+            
+            gainNode.gain.setValueAtTime(0.3, audioCtx.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.05);
+            
+            osc.start();
+            osc.stop(audioCtx.currentTime + 0.05);
+
+            // Animate pointer flapper
+            pointer.classList.add('tick');
+            setTimeout(() => pointer.classList.remove('tick'), 50);
+        }
+
+        function drawWheel() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            categories.forEach((cat, i) => {
+                const angle = currentRotation + i * arcSize;
+                
+                // Draw Segment Wedge
+                ctx.beginPath();
+                ctx.fillStyle = cat.color;
+                ctx.moveTo(radius, radius);
+                ctx.arc(radius, radius, radius, angle, angle + arcSize);
+                ctx.fill();
+
+                // Add inner separator lines
+                ctx.lineWidth = 4;
+                ctx.strokeStyle = "rgba(0,0,0,0.2)";
+                ctx.stroke();
+
+                // Draw Text
+                ctx.save();
+                ctx.translate(radius, radius);
+                ctx.rotate(angle + arcSize / 2);
+                ctx.textAlign = "right";
+                ctx.textBaseline = "middle";
+                ctx.fillStyle = "#ffffff";
+                
+                // Scale font based on category length to ensure it fits
+                const fontSize = cat.label.length > 12 ? 32 : 38;
+                ctx.font = `600 ${fontSize}px Inter, sans-serif`;
+                
+                // Add text shadow for readability
+                ctx.shadowColor = "rgba(0,0,0,0.5)";
+                ctx.shadowBlur = 4;
+                ctx.shadowOffsetX = 1;
+                ctx.shadowOffsetY = 1;
+                
+                ctx.fillText(cat.label, radius - 40, 0);
+                ctx.restore();
+            });
+        }
+
+        function easeOutQuart(t) {
+            return 1 - (--t) * t * t * t;
+        }
+
+        function spin() {
+            if (isSpinning) return;
+            isSpinning = true;
+            spinBtn.disabled = true;
+            resultDisplay.classList.remove('show');
+            
+            initAudio(); // Initialize audio on first user interaction
+
+            const spinDuration = 5000 + Math.random() * 2000; // 5 to 7 seconds
+            const startRotation = currentRotation;
+            
+            // Spin at least 5-8 times completely before stopping on a random angle
+            const extraRotations = (Math.PI * 2 * (5 + Math.floor(Math.random() * 4))); 
+            const randomOffset = Math.random() * Math.PI * 2;
+            const totalRotation = extraRotations + randomOffset;
+            
+            const startTime = performance.now();
+
+            function animate(currentTime) {
+                const elapsed = currentTime - startTime;
+                let progress = elapsed / spinDuration;
+                
+                if (progress > 1) progress = 1;
+
+                // Apply realistic friction curve
+                const easing = easeOutQuart(progress);
+                currentRotation = startRotation + (totalRotation * easing);
+                
+                drawWheel();
+                checkTick();
+
+                if (progress < 1) {
+                    requestAnimationFrame(animate);
+                } else {
+                    isSpinning = false;
+                    spinBtn.disabled = false;
+                    determineResult();
+                }
+            }
+            requestAnimationFrame(animate);
+        }
+
+        function checkTick() {
+            // Because canvas is rotated -90deg in CSS, pointer is conceptually at angle 0 
+            // relative to the unrotated canvas coordinate system.
+            // We calculate which segment is currently crossing the 0 radian line.
+            let normalizedRot = (currentRotation % (Math.PI * 2));
+            if (normalizedRot < 0) normalizedRot += Math.PI * 2;
+
+            // Find segment exactly at the top (right edge of drawing, rotated by css)
+            const currentSegment = Math.floor(((Math.PI * 2) - normalizedRot) / arcSize) % numSegments;
+            
+            if (currentSegment !== lastTickSegment) {
+                lastTickSegment = currentSegment;
+                playTickSound();
+            }
+        }
+
+        function determineResult() {
+            let normalizedRot = (currentRotation % (Math.PI * 2));
+            if (normalizedRot < 0) normalizedRot += Math.PI * 2;
+            
+            // The exact winning index calculation
+            let winningIndex = Math.floor(((Math.PI * 2) - normalizedRot) / arcSize) % numSegments;
+            
+            const winner = categories[winningIndex];
+            
+            // Update UI
+            resultDisplay.innerHTML = `Landed on: <span style="color: ${winner.color}; font-weight: 800;">${winner.label}</span>`;
+            resultDisplay.classList.add('show');
+        }
+
+        // Initialize
+        spinBtn.addEventListener('click', spin);
+        drawWheel();
+        
+    </script>
+</body>
+</html>
+
